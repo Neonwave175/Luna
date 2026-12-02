@@ -1,4 +1,14 @@
-Luna or LunaPM is licensed under GNU GPLv3 except for the below exceptions
+Luna / LunaPM is licensed under the GNU General Public License v3.0,
+with the following additional permission:
 
-Exceptions
-The repo https://github.com/KernelGhost-gif/Tell-Code is granted permition to use any pieces of Luna or LunaPM's code under MIT licence
+Exception for Tell-Code
+The code in this repository, in whole or in part, may be copied,
+incorporated into, and distributed as part of
+https://github.com/KernelGhost-gif/Tell-Code (and its forks and
+derivative works) under the MIT License instead of GPLv3. Recipients of
+that code from Tell-Code may use, modify, and redistribute those
+portions under the MIT License. This permission is irrevocable and
+applies only to code as incorporated into Tell-Code; all other use of
+Luna remains under GPLv3.
+
+Copyright (c) 2026 Bhuvan Jeyaganesan
