@@ -1,103 +1,90 @@
 import json
 import os
+import re
 import shutil
 import subprocess
-import sys
+from pathlib import Path
 
 from rich.console import Console
 
 
+def validate_name(name):
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", name):
+        raise ValueError(f"Invalid package name: {name!r}")
+    return name
+
+
+def root_path():
+    return Path(os.environ.get("LUNA_ROOT", Path.home() / ".local"))
+
+
+def recipe_path(name):
+    return root_path() / "lunaorigin" / f"{validate_name(name)}.json"
+
+
+def source_path(name):
+    return root_path() / "lunasource" / validate_name(name)
+
+
 class package:
-    def __init__(self, nme, console: Console | None = None) -> None:
-        self.name = nme
-        self.compile = ""
-        self.cfg = ""
-        self.install = ""
-        self.origin = ""
-        self.curcom = ""
+    def __init__(self, nme, console=None):
+        self.name = validate_name(nme)
+        self.compile = self.cfg = self.install = self.origin = self.curcom = ""
         self.console = console or Console()
 
-    def jsonparse(self) -> bool:
-        dir_path = os.path.expanduser("~/.local/lunaorigin")
-        recipe_path = os.path.join(dir_path, f"{self.name}.json")
-        if not os.path.isfile(recipe_path):
-            self.console.print(f"[yellow]Package '{self.name}' not found[/yellow]")
-            return False
-        with open(recipe_path, "r") as j:
-            dat = json.load(j)
-        self.compile = dat.get("Compile", "")
-        self.cfg = dat.get("Config", "")
-        self.curcom = dat.get("Commit", "")
-        self.install = dat.get("Install", "")
-        self.origin = dat.get("URL", "")
+    def jsonparse(self):
+        path = recipe_path(self.name)
+        if not path.is_file():
+            raise FileNotFoundError(f"Package '{self.name}' not found")
+        with path.open() as stream:
+            data = json.load(stream)
+        self.compile = data.get("Compile", "")
+        self.cfg = data.get("Config", "")
+        self.curcom = data.get("Commit", "")
+        self.install = data.get("Install", "")
+        self.origin = data.get("URL", "")
         return True
 
-    def get_commit(self) -> str:
+    def get_commit(self):
         if not self.origin:
-            return ""
-        result = subprocess.run(
-            ["git", "ls-remote", self.origin, "HEAD"],
-            capture_output=True, text=True, check=True
-        )
+            raise ValueError(f"Package '{self.name}' has no repository URL")
+        result = subprocess.run(["git", "ls-remote", self.origin, "HEAD"], capture_output=True, text=True, check=True)
         parts = result.stdout.split()
-        return parts[0] if parts else ""
+        if not parts:
+            raise RuntimeError(f"Could not fetch remote commit for {self.name}")
+        return parts[0]
 
-    def jsonupdate(self) -> None:
-        dat = {
-            "URL": self.origin,
-            "Commit": self.curcom,
-            "Config": self.cfg,
-            "Compile": self.compile,
-            "Install": self.install
-        }
-        dir_path = os.path.expanduser("~/.local/lunaorigin")
-        os.makedirs(dir_path, exist_ok=True)
-        with open(os.path.join(dir_path, f"{self.name}.json"), "w") as j:
-            json.dump(dat, j, indent=4)
+    def jsonupdate(self):
+        path = recipe_path(self.name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = {"URL": self.origin, "Commit": self.curcom, "Config": self.cfg, "Compile": self.compile, "Install": self.install}
+        with path.open("w") as stream:
+            json.dump(data, stream, indent=4)
 
-    def cmpl(self) -> None:
-        if not self.jsonparse():
-            return
+    def cmpl(self):
+        self.jsonparse()
         latest = self.get_commit()
-        if not latest:
-            self.console.print(f"[red]Could not fetch remote commit for {self.name}[/red]")
+        dest = source_path(self.name)
+        if latest == self.curcom and dest.is_dir():
             return
-        dest = os.path.expanduser(f"~/.local/lunasource/{self.name}")
-
-        if latest == self.curcom and os.path.isdir(dest):
-            return
-        self.curcom = latest
-
-        os.makedirs(os.path.expanduser("~/.local/lunasource"), exist_ok=True)
-
-        if os.path.exists(dest):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists():
             shutil.rmtree(dest)
         try:
-            subprocess.run(["git", "clone", "--depth", "1", self.origin, dest], check=True, capture_output=True, text=True,)
-        except subprocess.CalledProcessError as e:
-            print(e.stdout, e.stderr, sep="\n", file=sys.stderr)
+            subprocess.run(["git", "clone", "--depth", "1", self.origin, str(dest)], check=True)
+            actual = subprocess.run(["git", "rev-parse", "HEAD"], cwd=dest, capture_output=True, text=True, check=True).stdout.strip()
+            for command in (self.cfg, self.compile):
+                if command:
+                    subprocess.run(command, cwd=dest, shell=True, check=True)
+        except (OSError, subprocess.CalledProcessError):
+            shutil.rmtree(dest, ignore_errors=True)
             raise
-        self.console.print(f"[cyan]downloaded[/cyan] {self.name}")
+        self.curcom = actual
 
-        if self.cfg:
-            try:
-                subprocess.run(self.cfg, cwd=dest, shell=True, check=True, capture_output=True, text=True)
-            except subprocess.CalledProcessError as e:
-                print(e.stdout, e.stderr, sep="\n", file=sys.stderr)
-                raise
-        if self.compile:
-            try:
-                subprocess.run(self.compile,cwd=dest,shell=True,check=True,capture_output=True,text=True,)
-            except subprocess.CalledProcessError as e:
-                print(e.stdout, e.stderr, sep="\n", file=sys.stderr)
-                raise
-            self.console.print(f"[cyan]compiled[/cyan] {self.name}")
-
-    def ins(self) -> None:
-        dest = os.path.expanduser(f"~/.local/lunasource/{self.name}")
-        if not os.path.isdir(dest):
-            return
+    def ins(self):
+        dest = source_path(self.name)
+        if not dest.is_dir():
+            raise FileNotFoundError(f"Source for '{self.name}' not found")
         if self.install:
             subprocess.run(self.install, cwd=dest, shell=True, check=True)
         self.jsonupdate()
-        self.console.print(f"[green]installed[/green] {self.name}")

@@ -7,6 +7,7 @@ name = "luna"
 version = "0.9.5"
 description = "Fast, quirky and experimental like Luna Lovegood"
 requires-python = ">=3.10"
+dependencies = ["rich>=12"]
 
 [project.scripts]
 luna = "luna.cli:main"

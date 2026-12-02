@@ -1,43 +1,50 @@
 # Luna Package Manager
-Fast, quirky and experimental like Luna Lovegood
+
+Fast, quirky and experimental like Luna Lovegood. Luna builds and installs software from Git repositories using package recipes.
 
 <div align="center">
 <img src="images/LunaLogo.png" alt="Logo" width="50%">
 </div>
 
-## Instalation
-*Requirements:*  Zsh as the shell, python3 (3.10+), pip, wget, git, all the stuff needed to compule the software you install (cmake, swift, cargo, go and so on)
+## Installation
 
-*How to install:* 
-Kinda simple: Just run
-`curl https://raw.githubusercontent.com/Neonwave175/Luna/refs/heads/main/setup.sh | zsh`
+Luna requires Python 3.10+, Git, and the tools needed to build your chosen packages. The GUI also requires Tkinter.
+
+```sh
+python3 -m pip install git+https://github.com/Neonwave175/Luna.git
+```
+
+Add `~/.local/luna` to your `PATH` if your package recipes install executables there. Recipes run shell commands with your user permissions; only use commands and repositories you trust.
 
 ## CLI
- * `luna install <package name>`: installs the package or lunfile
- * `luna remove <package name>`: removes the package name
- * `luna add <package name> <git url> <compile command> <configure command> <install command>`: adds the originfile for a new package
- * `luna list`: lists all packages
- * `luna update`: updates all packages
- * `luna-update`: alias to update luna itself
+
+- `luna add <name> <git-url> <compile-command> [configure-command] [install-command]` registers a package. Quote commands containing spaces.
+- `luna install <name> [name ...]` builds and installs packages. A JSON lunafile can also be supplied in place of a name.
+- `luna sync <file>` registers and installs the packages in a lunafile.
+- `luna list` lists registered packages and their installation status.
+- `luna update` updates installed packages.
+- `luna remove <name>` removes its source directory and an executable with the same name in `~/.local/luna`, and marks it uninstalled. Files installed elsewhere by a recipe must be removed separately.
+
+A lunafile is a JSON array of objects with `Name`, `URL`, and optional `Config`, `Compile`, and `Install` fields.
 
 ## GUI
-launch from the terminal by using `luna-gui`
-This is self-explanatory hopefully
-If not, don't use it
 
-**NOTE** SwiftUI based GUI comming in the future, that is the reason for the C API
+Run `luna-gui` to launch the Tkinter interface.
 
-## API
-Python
-``` python
+## Python API
+
+```python
 from luna import lunaapi as luna
-packagelist = luna.list_packages() #returns a list
-luna.install("neovim", log_cb=print) #Installs
-luna.add("tokei", "https://github.com/XAMPPRocky/tokei.git", "cargo build --release", "mkdir -p ~/.local/luna && cp target/release/tokei ~/.local/luna/") #adds originfile
-luna.remove("cmatrix") #removes
-btop = luna.get("btop") #returns info
-commitofbtop = luna.get_remote_commit(btop["url"]) #takes in URL
-checkupdate = luna.needs_update("argon2") #Yes the hashing algorithm, returns false of not on the latest version
-luna.update_all() #updates all
-luna.version() #returns the current verion
+
+luna.add("tokei", "https://github.com/XAMPPRocky/tokei.git",
+         "cargo build --release", "",
+         "mkdir -p ~/.local/luna && cp target/release/tokei ~/.local/luna/")
+luna.install("tokei", log_cb=print)
+print(luna.list_packages())
+print(luna.get("tokei"))
+print(luna.needs_update("tokei"))
+luna.update_all()
+luna.remove("tokei")
 ```
+
+Recipes and sources are stored under `~/.local/lunaorigin` and `~/.local/lunasource`. The API's `set_root(path)` changes the parent directory for these locations; `set_root()` restores the default.
