@@ -76,8 +76,10 @@ def remove(name):
 
 def update_all(log_cb=None):
     updated = 0
+    updated_list = []
     for item in list_packages():
         if item["installed"] and needs_update(item["name"]):
             install(item["name"], log_cb)
             updated += 1
-    return updated
+            updated_list.append(item["name"])
+    return updated, updated_list

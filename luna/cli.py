@@ -79,7 +79,10 @@ def main():
                 line.append("]")
                 console.print(line)
         elif args.command == "update":
-            console.print(f"updated {lunaapi.update_all(log_cb=log_status)} packages", style="green")
+            update_output = lunaapi.update_all(log_cb=log_status)
+            console.print(f"updated {update_output[0]} packages", style="green")
+            for pkg in update_output[1]:
+                console.print(f"updated {pkg}", style="blue")
         elif args.command == "sync":
             sync(args.file)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
